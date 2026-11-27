@@ -1,4 +1,18 @@
-import type { Mode, Settings } from './types.ts'
+import type { Curve, Mode, Settings } from './types.ts'
+
+export const CURVES: { id: Curve; label: string; description: string }[] = [
+  {
+    id: 'bezier',
+    label: 'Bezier curves',
+    description: 'Cubic Bezier curves as parametric equations. The most accurate option, with the fewest pieces.',
+  },
+  {
+    id: 'conic',
+    label: 'Conic sections',
+    description:
+      'Only ellipse, parabola and hyperbola arcs (plus straight lines), each written as an implicit equation Ax² + Bxy + Cy² + Dx + Ey + F = 0 with a restriction.',
+  },
+]
 
 export const MODES: { id: Mode; label: string; description: string }[] = [
   {
@@ -31,6 +45,8 @@ export interface SliderSpec {
   step: number
   unit?: string
   modes: Mode[]
+  /** Curve types this slider applies to (all when omitted). */
+  curves?: Curve[]
   advanced?: boolean
 }
 
@@ -77,8 +93,14 @@ export const SLIDERS: SliderSpec[] = [
   {
     key: 'tolerance',
     label: 'Curve tolerance',
+    hint: 'How far a conic arc may stray from the traced outline. Higher means fewer arcs.',
+    min: 0.2, max: 5, step: 0.1, unit: 'px', modes: ['outline'], curves: ['conic'], advanced: true,
+  },
+  {
+    key: 'tolerance',
+    label: 'Curve tolerance',
     hint: 'How aggressively potrace merges curves together. Higher means fewer curves.',
-    min: 0, max: 2, step: 0.05, modes: ['outline'], advanced: true,
+    min: 0, max: 2, step: 0.05, modes: ['outline'], curves: ['bezier'], advanced: true,
   },
   {
     key: 'smoothing',

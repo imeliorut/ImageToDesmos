@@ -2,15 +2,23 @@
 
 import json
 import os
+import sys
+from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
+
+if __package__ in (None, ""):
+    # Run as a plain script (`python backend/app.py`, or VS Code's Run button):
+    # put the project root on the path so the package-relative imports below work.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    __package__ = "backend"
 
 from dotenv import load_dotenv
 from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from .desmos import to_expressions, to_list_expressions
-from .tracing import MODES, InvalidImageError, TraceSettings, trace_image
+from .desmos import conics_to_expressions, conics_to_list_expressions, to_expressions, to_list_expressions
+from .tracing import CURVES, MODES, InvalidImageError, TraceSettings, trace_image
 
 load_dotenv()
 
@@ -29,7 +37,10 @@ def create_app() -> Flask:
         return jsonify(
             desmosApiKey=desmos_api_key,
             maxUploadMb=MAX_UPLOAD_MB,
-            defaults={mode: asdict(TraceSettings.from_dict({"mode": mode})) for mode in MODES},
+            defaults={
+                curve: {mode: asdict(TraceSettings.from_dict({"curve": curve, "mode": mode})) for mode in MODES}
+                for curve in CURVES
+            },
         )
 
     @app.post("/api/trace")
@@ -47,10 +58,20 @@ def create_app() -> Flask:
         except InvalidImageError:
             return jsonify(error="Could not read that file as an image"), 400
 
+        if settings.curve == "conic":
+            expressions = conics_to_expressions(result.conics)
+            list_expressions = conics_to_list_expressions(result.conics)
+            kinds = Counter(arc.kind for arc in result.conics)
+        else:
+            expressions = to_expressions(result.segments)
+            list_expressions = to_list_expressions(result.segments)
+            kinds = Counter(bezier=len(result.segments))
+
         return jsonify(
-            expressions=to_expressions(result.segments),
-            listExpressions=to_list_expressions(result.segments),
-            segmentCount=len(result.segments),
+            expressions=expressions,
+            listExpressions=list_expressions,
+            segmentCount=result.count,
+            kinds=kinds,
             width=result.width,
             height=result.height,
             elapsedMs=round(result.elapsed_ms),

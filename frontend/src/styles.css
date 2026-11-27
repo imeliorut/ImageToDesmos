@@ -166,6 +166,10 @@ input,
   border-radius: var(--radius);
 }
 
+.segmented--2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .segmented button {
   border: 0;
   padding: 6px 0;

@@ -9,6 +9,8 @@ interface Props {
 
 const CURVE_COLOR = '#2d70b3'
 const MARGIN = 0.05
+/** Matches list definitions such as  a_{1}=\left[...\right]  (as opposed to drawable equations). */
+const LIST_DEFINITION = /^[a-z]_\{\w+\}=\\left\[/
 
 /** Fit the image into the graph viewport with equal x/y scale and a small margin. */
 function fitBounds(calc: Desmos.Calculator, el: HTMLElement, width: number, height: number) {
@@ -70,7 +72,7 @@ export default function DesmosGraph({ result, imageUrl, showImage }: Props) {
         color: CURVE_COLOR,
         lineWidth: '2',
         // The list definitions are just data; keep them out of the way.
-        secret: !latex.startsWith('\\left('),
+        secret: LIST_DEFINITION.test(latex),
       }),
     )
     const state = calc.getState()

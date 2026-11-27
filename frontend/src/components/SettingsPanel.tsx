@@ -73,7 +73,9 @@ function ThresholdField({ settings, onChange }: Omit<Props, 'onReset'>) {
 
 export default function SettingsPanel({ settings, onChange, onReset }: Props) {
   const [showAdvanced, setShowAdvanced] = useState(false)
-  const visible = SLIDERS.filter((s) => s.modes.includes(settings.mode))
+  const visible = SLIDERS.filter(
+    (s) => s.modes.includes(settings.mode) && (!s.curves || s.curves.includes(settings.curve)),
+  )
   const render = (spec: SliderSpec) => (
     <Slider key={spec.key} spec={spec} value={settings[spec.key]} onChange={(v) => onChange({ [spec.key]: v })} />
   )

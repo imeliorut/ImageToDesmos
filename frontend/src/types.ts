@@ -1,7 +1,9 @@
 export type Mode = 'edges' | 'centerline' | 'outline'
+export type Curve = 'bezier' | 'conic'
 
 /** Tracing settings, mirroring backend/tracing.py TraceSettings. */
 export interface Settings {
+  curve: Curve
   mode: Mode
   max_size: number
   blur: number
@@ -19,13 +21,15 @@ export interface Settings {
 export interface AppConfig {
   desmosApiKey: string
   maxUploadMb: number
-  defaults: Record<Mode, Settings>
+  defaults: Record<Curve, Record<Mode, Settings>>
 }
 
 export interface TraceResult {
   expressions: string[]
   listExpressions: string[]
   segmentCount: number
+  /** Pieces by type: bezier, or ellipse / parabola / hyperbola / line. */
+  kinds: Record<string, number>
   width: number
   height: number
   elapsedMs: number

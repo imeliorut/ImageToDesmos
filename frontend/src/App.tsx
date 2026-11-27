@@ -4,8 +4,8 @@ import DesmosGraph from './components/DesmosGraph.tsx'
 import DropZone from './components/DropZone.tsx'
 import SettingsPanel from './components/SettingsPanel.tsx'
 import { useDebounced, useDesmos } from './hooks.ts'
-import { MODES } from './settingsSchema.ts'
-import type { AppConfig, Mode, Settings, TraceResult } from './types.ts'
+import { CURVES, MODES } from './settingsSchema.ts'
+import type { AppConfig, Curve, Mode, Settings, TraceResult } from './types.ts'
 import { validateImage } from './validation.ts'
 
 type CopyFormat = 'lists' | 'expressions'
@@ -28,10 +28,11 @@ export default function App() {
   const desmos = useDesmos(config?.desmosApiKey)
 
   const [upload, setUpload] = useState<Upload | null>(null)
+  const [curve, setCurve] = useState<Curve>('bezier')
   const [mode, setMode] = useState<Mode>('edges')
-  // Each mode remembers its own tweaks, so switching back and forth is lossless.
-  const [settingsByMode, setSettingsByMode] = useState<Record<Mode, Settings> | null>(null)
-  const settings = settingsByMode?.[mode] ?? null
+  // Each curve type + mode remembers its own tweaks, so switching back and forth is lossless.
+  const [allSettings, setAllSettings] = useState<AppConfig['defaults'] | null>(null)
+  const settings = allSettings?.[curve][mode] ?? null
   const debouncedSettings = useDebounced(settings, 350)
 
   const [result, setResult] = useState<TraceResult | null>(null)
@@ -45,7 +46,7 @@ export default function App() {
     fetchConfig().then(
       (c) => {
         setConfig(c)
-        setSettingsByMode(structuredClone(c.defaults))
+        setAllSettings(structuredClone(c.defaults))
       },
       (e: Error) => setConfigError(e.message),
     )
@@ -95,24 +96,36 @@ export default function App() {
     return () => window.removeEventListener('paste', onPaste)
   }, [config, chooseFile])
 
+  const setModeSettings = (next: Settings) =>
+    setAllSettings((all) => all && { ...all, [curve]: { ...all[curve], [mode]: next } })
+
   const updateSettings = (patch: Partial<Settings>) => {
     setNotice(null)
-    setSettingsByMode((all) => all && { ...all, [mode]: { ...all[mode], ...patch } })
+    if (settings) setModeSettings({ ...settings, ...patch })
   }
 
-  const resetSettings = () =>
-    setSettingsByMode((all) => all && config && { ...all, [mode]: structuredClone(config.defaults[mode]) })
+  const resetSettings = () => config && setModeSettings(structuredClone(config.defaults[curve][mode]))
 
-  const copyEquations = async () => {
-    if (!result) return
+  const copyEquations = async (): Promise<boolean> => {
+    if (!result) return false
     const lines = copyFormat === 'lists' ? result.listExpressions : result.expressions
     try {
       await navigator.clipboard.writeText(lines.join('\n'))
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
+      return true
     } catch {
       setNotice('Could not access the clipboard.')
+      return false
     }
+  }
+
+  // Websites can't type into desmos.com, so the closest thing to "open with these
+  // equations" is to copy them and open Desmos, ready for Ctrl+V. The copy has to
+  // finish first: browsers refuse clipboard writes once the new tab takes focus.
+  // The click's user activation lasts a few seconds, long enough for window.open.
+  const copyAndOpenDesmos = async () => {
+    if (await copyEquations()) window.open('https://www.desmos.com/calculator', '_blank', 'noopener')
   }
 
   if (configError) {
@@ -120,6 +133,14 @@ export default function App() {
   }
 
   const modeInfo = MODES.find((m) => m.id === mode)!
+  const curveInfo = CURVES.find((c) => c.id === curve)!
+  const breakdown =
+    result && result.settings.curve === 'conic'
+      ? ` (${Object.entries(result.kinds)
+          .sort((a, b) => b[1] - a[1])
+          .map(([kind, n]) => `${n} ${kind}${n === 1 ? '' : 's'}`)
+          .join(', ')})`
+      : ''
 
   return (
     <div className="app">
@@ -138,7 +159,26 @@ export default function App() {
         />
 
         <section className="panel">
-          <h2>Mode</h2>
+          <h2>Draw with</h2>
+          <div className="segmented segmented--2" role="radiogroup" aria-label="Curve type">
+            {CURVES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={curve === c.id}
+                className={curve === c.id ? 'active' : ''}
+                onClick={() => setCurve(c.id)}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+          <p className="field__hint">{curveInfo.description}</p>
+        </section>
+
+        <section className="panel">
+          <h2>Trace</h2>
           <div className="segmented" role="radiogroup" aria-label="Tracing mode">
             {MODES.map((m) => (
               <button
@@ -168,8 +208,9 @@ export default function App() {
               <span className="status__busy">Tracing…</span>
             ) : result ? (
               <span>
-                <strong>{result.segmentCount.toLocaleString()}</strong> curves · {result.width}×{result.height}px ·{' '}
-                {result.elapsedMs} ms
+                <strong>{result.segmentCount.toLocaleString()}</strong>{' '}
+                {result.settings.curve === 'conic' ? 'pieces' : 'curves'}
+                {breakdown} · {result.width}×{result.height}px · {result.elapsedMs} ms
               </span>
             ) : (
               <span className="status__muted">Upload an image to get started</span>
@@ -195,9 +236,15 @@ export default function App() {
           <button type="button" className="primary" disabled={!result} onClick={copyEquations}>
             {copied ? 'Copied!' : 'Copy equations'}
           </button>
-          <a className="button" href="https://www.desmos.com/calculator" target="_blank" rel="noreferrer">
-            Open Desmos ↗
-          </a>
+          <button
+            type="button"
+            className="button"
+            disabled={!result}
+            onClick={copyAndOpenDesmos}
+            title="Copies the equations and opens desmos.com. Press Ctrl+V there to paste them."
+          >
+            Copy &amp; open Desmos ↗
+          </button>
         </div>
 
         {desmos.ready ? (
