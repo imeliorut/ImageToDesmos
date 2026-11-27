@@ -22,8 +22,3 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# Claude Code (local settings, memory and launch configs)
-.claude/
-CLAUDE.md
-CLAUDE.local.md
